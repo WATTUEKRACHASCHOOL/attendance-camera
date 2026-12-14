@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>กล้องลงเวลาครู | โรงเรียนวัดตึกราชา</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.6 system-ui,sans-serif;background:#eef4fa;color:#17324d;min-height:100vh;padding:24px 12px}main{max-width:480px;margin:auto;background:white;border-radius:24px;padding:20px;box-shadow:0 12px 40px #1234}h1{font-size:23px;margin:0;color:#0752a3}p{margin:8px 0}.preview{position:relative;background:#111827;border-radius:18px;overflow:hidden;margin:16px 0;aspect-ratio:3/4;display:grid;place-items:center}video,canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}video.mirror{transform:scaleX(-1)}.guide{position:absolute;border:2px dashed #fff9;border-radius:48%;width:62%;height:65%;pointer-events:none} [hidden]{display:none!important} .buttons{display:grid;grid-template-columns:1fr 1fr;gap:10px}button,a.download{font:inherit;font-weight:650;border:0;border-radius:12px;background:#0b65cf;color:white;padding:12px 9px;text-align:center;cursor:pointer;text-decoration:none}button.secondary,a.download{background:#e6eef9;color:#164779}button:disabled{opacity:.5;cursor:default}#status{background:#f0f6ff;border-radius:10px;padding:10px;overflow-wrap:anywhere}.small{font-size:13px;color:#52677b}.full{grid-column:1/-1}
+</style>
+</head>
+<body><main>
+<h1>ถ่ายภาพใบหน้า</h1><p>ระบบลงเวลาครู โรงเรียนวัดตึกราชา</p>
+<p class="small">จัดใบหน้าให้อยู่กลางกรอบและอยู่ในบริเวณที่มีแสงเพียงพอ ภาพไม่ถูกอัปโหลดจากหน้านี้</p>
+<div class="preview"><video id="video" muted autoplay playsinline></video><canvas id="canvas" hidden></canvas><div id="guide" class="guide"></div></div>
+<p id="status" role="status" aria-live="polite">กดเปิดกล้องหน้าเพื่อเริ่มต้น</p>
+<div class="buttons"><button id="start" class="full">เปิดกล้องหน้า</button><button id="switch" class="secondary" hidden>สลับกล้อง</button><button id="snap" hidden>ถ่ายภาพ</button><button id="retake" class="secondary" hidden>ถ่ายใหม่</button><button id="use" hidden>ใช้ภาพนี้</button><a id="download" class="download full" download="attendance-face.jpg" hidden>บันทึกภาพลงเครื่อง (ทางเลือก)</a><button id="stop" class="secondary full" hidden>ปิดกล้อง</button></div>
+<p class="small">หน้านี้เป็นหน้ากล้องเท่านั้น ไม่ตรวจสอบชื่อบุคคลด้วยใบหน้า และไม่บันทึกเวลาเอง</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), video=$('video'),canvas=$('canvas'),status=$('status');
+let stream=null, facing='user', epoch=0, image='', sending=false, ackTimer;
+const params=new URLSearchParams(location.hash.slice(1));
+const parentOrigin=params.get('parent')||'', nonce=params.get('nonce')||'';
+function validParent(){try{const u=new URL(parentOrigin); return u.origin===parentOrigin && u.protocol==='https:' && (u.hostname==='script.google.com'||u.hostname==='script.googleusercontent.com'||u.hostname.endsWith('.googleusercontent.com')) && /^[a-f0-9]{32}$/.test(nonce) && !!window.opener;}catch(e){return false;}}
+const linked=validParent();
+function msg(t){status.textContent=t;}
+function stop(){++epoch; if(stream) stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;}
+function clear(){clearTimeout(ackTimer);sending=false;image='';canvas.width=canvas.height=1;canvas.hidden=true;video.hidden=false;$('guide').hidden=false;$('retake').hidden=true;$('use').hidden=true;$('download').hidden=true;$('download').removeAttribute('href');$('use').disabled=false;}
+function buttons(live){$('start').hidden=live;$('switch').hidden=!live;$('snap').hidden=!live;$('stop').hidden=!live;}
+async function start(){stop();clear();const ticket=epoch;buttons(false);$('start').disabled=true;msg('กำลังขออนุญาตใช้กล้อง…');try{
+if(!isSecureContext||!navigator.mediaDevices?.getUserMedia)throw new Error('ต้องเปิดเว็บไซต์ด้วย HTTPS หรือ localhost');
+let next;try{next=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}}});}catch(e){if(!['OverconstrainedError','NotFoundError'].includes(e.name))throw e;next=await navigator.mediaDevices.getUserMedia({audio:false,video:true});}
+if(ticket!==epoch){next.getTracks().forEach(t=>t.stop());return;}stream=next;video.srcObject=stream;video.classList.toggle('mirror',(stream.getVideoTracks()[0]?.getSettings?.().facingMode||facing)==='user');await video.play();if(ticket!==epoch)return;buttons(true);msg('กล้องพร้อมแล้ว จัดใบหน้าให้อยู่กลางกรอบ แล้วกดถ่ายภาพ');
+}catch(e){if(ticket!==epoch)return;stop();buttons(false);msg('เปิดกล้องไม่ได้: '+(e.message||e.name)+' — ตรวจสอบสิทธิ์กล้องและเปิดด้วย Chrome หรือ Safari');}finally{$('start').disabled=false;}}
+$('start').onclick=()=>{facing='user';start();};$('switch').onclick=()=>{facing=facing==='user'?'environment':'user';start();};$('stop').onclick=()=>{stop();clear();buttons(false);msg('ปิดกล้องแล้ว');};
+$('snap').onclick=()=>{if(video.readyState<2||!video.videoWidth||!video.videoHeight){msg('ยังไม่พบภาพจากกล้อง กรุณาลองอีกครั้ง');return;}const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));canvas.width=Math.round(video.videoWidth*scale);canvas.height=Math.round(video.videoHeight*scale);canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);image=canvas.toDataURL('image/jpeg',.86);stop();canvas.hidden=false;video.hidden=true;$('guide').hidden=true;buttons(false);$('start').hidden=true;$('retake').hidden=false;$('use').hidden=!linked;$('download').href=image;$('download').hidden=false;msg(linked?'ตรวจสอบภาพแล้วกดใช้ภาพนี้ เพื่อส่งกลับหน้าลงเวลา':'ถ่ายภาพสำเร็จ — หน้านี้เป็นโหมดทดสอบกล้อง ไม่ได้บันทึกลงชีต');};
+$('retake').onclick=()=>start();
+$('use').onclick=()=>{if(!linked||!image||sending)return;try{sending=true;$('use').disabled=true;window.opener.postMessage({type:'ATTENDANCE_FACE',nonce,image},parentOrigin);msg('กำลังส่งภาพกลับหน้าลงเวลา…');ackTimer=setTimeout(()=>{sending=false;$('use').disabled=false;msg('ยังไม่ได้รับการยืนยันจากหน้าลงเวลา ลองส่งใหม่ หรือบันทึกภาพลงเครื่องแล้วเลือกภาพในระบบเดิม');},5000);}catch(e){sending=false;$('use').disabled=false;msg('ส่งภาพกลับไม่ได้ ให้บันทึกภาพลงเครื่องแล้วเลือกภาพในระบบเดิม');}};
+window.addEventListener('message',e=>{if(!linked||e.source!==window.opener||e.origin!==parentOrigin||e.data?.type!=='ATTENDANCE_FACE_ACK'||e.data?.nonce!==nonce||!sending)return;clearTimeout(ackTimer);clear();buttons(false);msg('ส่งภาพสำเร็จแล้ว กลับไปหน้าลงเวลาเพื่อกดบันทึก');window.close();});
+window.addEventListener('pagehide',()=>{stop();clear();});
+</script></body></html>
